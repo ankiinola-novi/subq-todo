@@ -1,0 +1,22 @@
+{
+  "name": "subq-todo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local-first personal To-Do Manager with Google Apps Script email reminders",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "start": "node scripts/serve.mjs",
+    "icons": "node scripts/generate-icons.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "check": "node --check src/app.js && node scripts/check-modules.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.0",
+    "fake-indexeddb": "^6.2.2",
+    "happy-dom": "^18.0.1",
+    "vitest": "^3.2.4"
+  }
+}
