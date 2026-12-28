@@ -364,9 +364,9 @@ describe('setup', () => {
   });
 
   it('stores the intended recipient through Script Properties with validation', () => {
-    const result = app.sandbox.configureReminderEmail('novisor872@gmail.com');
-    expect(result).toMatchObject({ configured: true, reminderEmail: 'no***@gmail.com' });
-    expect(app.mocks.properties.REMINDER_EMAIL).toBe('novisor872@gmail.com');
+    const result = app.sandbox.configureReminderEmail('recipient@example.com');
+    expect(result).toMatchObject({ configured: true, reminderEmail: 're***@example.com' });
+    expect(app.mocks.properties.REMINDER_EMAIL).toBe('recipient@example.com');
     expect(() => app.sandbox.configureReminderEmail('not-an-email')).toThrow(/valid email/);
   });
 });

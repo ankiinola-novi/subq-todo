@@ -1,0 +1,16 @@
+[package]
+name = "subq-todo"
+version = "1.0.0"
+description = "Local-first personal task manager with private email reminders"
+authors = ["Subq Todo"]
+edition = "2021"
+
+[lib]
+name = "subq_todo_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }

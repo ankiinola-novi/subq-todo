@@ -350,7 +350,19 @@ async function runMaintenance() {
   }
 }
 
+function isDesktopApp() {
+  return Boolean(
+    globalThis.__TAURI_INTERNALS__ ||
+      globalThis.__TAURI__ ||
+      location.protocol === 'tauri:' ||
+      location.hostname === 'tauri.localhost',
+  );
+}
+
 function registerServiceWorker() {
+  // Desktop builds bundle the frontend locally, so offline works natively and
+  // no service worker is needed (Tauri's custom protocol does not support them).
+  if (isDesktopApp()) return;
   if (!('serviceWorker' in navigator)) return;
   if (location.protocol === 'file:') return;
   const register = () => {

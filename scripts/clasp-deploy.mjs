@@ -8,9 +8,10 @@
  * Usage (after creating the Sheet + bound script in Google):
  *   1. Copy google-apps-script/.clasp.json.example to
  *      google-apps-script/.clasp.json and set your Script ID.
- *   2. npm run clasp:setup               # login check, push, setup(), set recipient
+ *   2. npm run clasp:setup               # login check, push, setup()
+ *      npm run clasp:setup -- --email you@example.com  # also set REMINDER_EMAIL
  *      npm run clasp:push                # push .gs files only
- *      npm run clasp:email               # only set REMINDER_EMAIL
+ *      npm run clasp:email -- --email you@example.com   # only set REMINDER_EMAIL
  *
  * Alternatively: CLASP_SCRIPT_ID=<id> npm run clasp:setup (creates the local
  * gitignored .clasp.json for you).
@@ -23,14 +24,14 @@ const ROOT = resolve(process.cwd());
 const DIR = join(ROOT, 'google-apps-script');
 const CONFIG = join(DIR, '.clasp.json');
 const EXAMPLE = join(DIR, '.clasp.json.example');
-const DEFAULT_RECIPIENT = 'novisor872@gmail.com';
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const args = new Set(process.argv.slice(2));
 const pushOnly = args.has('--push');
 const emailOnly = args.has('--email-only');
 const emailIndex = process.argv.indexOf('--email');
-const recipient = (emailIndex >= 0 ? process.argv[emailIndex + 1] : DEFAULT_RECIPIENT || '').trim().toLowerCase();
+const recipient = (emailIndex >= 0 ? process.argv[emailIndex + 1] : '').trim().toLowerCase();
 
 function claspCommand() {
   const local = join(ROOT, 'node_modules', '.bin', 'clasp');
@@ -53,8 +54,12 @@ function maskEmail(email) {
   return at > 0 ? `${email.slice(0, Math.min(2, at))}***${email.slice(at)}` : 'configured address';
 }
 
-if (!EMAIL_RE.test(recipient)) {
+if (emailIndex >= 0 && !EMAIL_RE.test(recipient)) {
   console.error('Invalid recipient email address.');
+  process.exit(1);
+}
+if (emailOnly && !recipient) {
+  console.error('Pass --email <address> with clasp:email, e.g. npm run clasp:email -- --email you@example.com');
   process.exit(1);
 }
 
@@ -102,16 +107,18 @@ try {
     run(['run', 'setup']);
   }
 
-  console.log(`\nSetting REMINDER_EMAIL to ${maskEmail(recipient)} via Script Properties...`);
-  run(['run', 'configureReminderEmail', '--params', JSON.stringify([recipient])]);
+  if (recipient) {
+    console.log(`\nSetting REMINDER_EMAIL to ${maskEmail(recipient)} via Script Properties...`);
+    run(['run', 'configureReminderEmail', '--params', JSON.stringify([recipient])]);
+  } else {
+    console.log('\nNo --email specified: REMINDER_EMAIL was left unchanged (defaults to the script owner).');
+  }
 
   console.log(
-    '\nDone. Set SHARED_SECRET in Apps Script → Project Settings → Script Properties\n' +
-      'and deploy a Web app (Execute as: Me, Who has access: Anyone), then paste the\n' +
-      '/exec URL and the same secret into Subq Todo → Settings → Gmail reminders.\n' +
-      'Run "Send test email" to verify delivery to ' +
-      maskEmail(recipient) +
-      '.',
+    '\nDone. Set SHARED_SECRET (and optionally REMINDER_EMAIL) in Apps Script →\n' +
+      'Project Settings → Script Properties, then deploy a Web app (Execute as: Me,\n' +
+      'Who has access: Anyone) and paste the /exec URL and the same secret into\n' +
+      'Subq Todo → Settings → Gmail reminders. Run "Send test email" to verify delivery.',
   );
 } catch (error) {
   console.error(`\n${error.message}`);

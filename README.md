@@ -1,150 +1,178 @@
 # Subq Todo
 
-A local-first personal to-do manager with **email reminders that keep working when your laptop is off**.
+A local-first personal to-do manager with **email reminders that keep working when your laptop is off**, available in two forms from the same frontend:
 
-Tasks, descriptions, notes, categories and history live only in your browser's IndexedDB. Google Apps Script receives **only opaque reminder metadata** (a random reminder id, a random task reference, a UTC fire time and a delivery status) and sends **generic HTML + plain-text reminder emails** through `MailApp` — never task titles, descriptions, notes or categories.
+1. **Browser-installable PWA** (vanilla JS, HTML, CSS, service worker).
+2. **Native desktop application** for Linux and Windows, packaged with **Tauri 2**.
 
-No accounts, no tracking, no paid services, no traditional backend server.
+Tasks, descriptions, notes, categories, settings and history live only in your browser/webview's IndexedDB. Google Apps Script receives **only opaque reminder metadata** (random reminder id, random task reference, UTC fire time, delivery status) and sends **generic HTML + plain-text reminder emails** through `MailApp` — never task titles, descriptions, notes or categories.
+
+No accounts, no tracking, no paid services, no traditional backend server, and **no Node.js required to run the installed desktop app**.
 
 ---
 
 ## Features
 
 - **Local-first task management**: quick add, full task dialog (title, description, private notes, deadline, priority, category), Inbox, Today, Upcoming, Overdue, Completed, Archived, Categories, search, filters, sorting, light/dark/system theme.
-- **Redesigned workspace**: charcoal/violet visual identity, collapsible sidebar with live counts, mobile drawer, context menus on task rows, grouped upcoming deadlines, recently updated tasks, meaningful productivity overview, cohesive Settings navigation.
-- **Flexible email reminders**:
-  - *Before deadline*: multiple offsets (10 min to 1 day before, plus custom minutes/hours/days).
-  - *Custom time*: one exact date and time.
-  - Editing a deadline moves existing reminders in place instead of duplicating them; completing or deleting a task cancels outstanding reminders; reopening reschedules eligible reminders.
-- **Professional generic emails**: HTML template with inline styling and a plain-text fallback, delivered by your own Google account via Apps Script `MailApp`.
-- **Duplicate-safe delivery**: quota/throttling failures retry with backoff; ambiguous failures and interrupted (`SENDING`) executions are marked `UNKNOWN` and never retried, preventing duplicate emails. Overdue reminders older than 60 minutes are marked `EXPIRED` rather than delivered late.
-- **Offline-friendly PWA**: installable, app-shell cached by a service worker, reminder changes queued locally while offline and synced automatically when back online.
-- **Signed cloud sync**: HMAC-SHA256 (`timestamp.nonce.payload`), ±5 minute timestamp window, single-use nonces, rate limiting and strict validation on the Apps Script side.
-- **Backups**: automatic local snapshots, manual snapshots, portable JSON export/import (merge or replace), and optional writes to a folder you pick in Chromium. Exports never include the shared secret or endpoint URL.
+- **Redesigned workspace**: charcoal/violet visual identity, collapsible sidebar with live counts, mobile drawer, task context menus, grouped upcoming deadlines, recently updated tasks, meaningful productivity overview, cohesive Settings navigation.
+- **Flexible email reminders**: multiple "before deadline" offsets or one custom time; editing a deadline moves existing reminders in place; completing/deleting cancels outstanding reminders; reopening reschedules eligible reminders.
+- **Duplicate-safe delivery**: quota/throttling failures retry with backoff; ambiguous failures and interrupted executions are marked `UNKNOWN` and never retried; reminders over 60 minutes late are `EXPIRED`.
+- **Offline by design**: PWA caches the app shell with a service worker; the desktop app bundles all assets locally (no local server and no service worker needed).
+- **Signed cloud sync**: HMAC-SHA256 (`timestamp.nonce.payload`), ±5 min timestamp window, single-use nonces, rate limiting and strict allow-list validation in Apps Script.
+- **Backups**: automatic local snapshots, manual snapshots, portable JSON export/import (merge or replace), optional Chromium folder backups. Exports never include the shared secret or endpoint.
 
 ---
 
-## Requirements
-
-- Node.js 18+ (local static server and test suite).
-- Modern browser with IndexedDB (Chrome/Chromium, Edge, Firefox, Safari).
-- **Optional, for email reminders**: a Google account (`novisor872@gmail.com` is the intended recipient) and 10–15 minutes to deploy the included Apps Script backend. All other features work without Google.
-- **Optional, for folder backups**: Chrome/Chromium or Edge (File System Access API).
-
----
-
-## Quick start
+## Install the browser PWA
 
 ```bash
-npm ci          # install dependencies
-npm run dev     # serves the PWA at http://localhost:4173
+npm ci
+npm run dev     # http://localhost:4173
 ```
 
-Open <http://localhost:4173>. Without a reminder backend configured the app works completely offline: tasks are saved locally and reminder changes wait in the sync queue until you connect the service.
+Open <http://localhost:4173> and use your browser's **Install app** action (Chrome/Edge: address bar → Install; firmware-dependent on mobile). The PWA works offline after its first load, using `manifest.json` and `sw.js`.
 
-Custom port: `PORT=8080 npm run dev` or `npm run dev -- --port 8080`.
-
-> Use `http://localhost` (a secure context) rather than a plain `file://` URL so service workers and WebCrypto (needed for request signing) are available.
+> Use `http://localhost` (a secure context) rather than `file://` so service workers and WebCrypto (needed for HMAC signing) are available.
 
 ---
 
-## Enable email reminders for `novisor872@gmail.com`
+## Install the desktop app
 
-The complete cloud backend lives in [`google-apps-script/`](google-apps-script/README.md). **Deployment and Google authorization have not been performed by this repository** — you must complete the interactive steps in your own Google account.
+Download the artifacts for your platform from the latest **GitHub Release** (`v*` tags). Artifacts are produced by `.github/workflows/release.yml` on GitHub-hosted runners — you do not need a Windows machine or Node.js to obtain them.
 
-### Option A: guided `clasp` deployment (minimizes manual copying)
+### Linux (CachyOS / Arch, and other distributions)
 
-1. Create a Google Sheet (`sheets.new`) → **Extensions → Apps Script**.
-2. In Apps Script → **Project Settings**, copy the **Script ID**.
-3. Copy `google-apps-script/.clasp.json.example` to `google-apps-script/.clasp.json` and paste your Script ID (or pass `CLASP_SCRIPT_ID=<id>` to the command). This file is gitignored.
-4. Authorize `clasp` interactively **yourself** (no passwords or tokens are requested or stored by this project):
+| Artifact | How to use |
+| --- | --- |
+| `Subq_Todo_<version>_amd64.AppImage` | `chmod +x Subq_Todo_*.AppImage && ./Subq_Todo_*.AppImage`. Portable; no installation required. Some distributions need FUSE (`libfuse2`) installed. |
+| `subq-todo-bin-<version>-1-x86_64.pkg.tar.zst` | Installable Arch package: `sudo pacman -U ./subq-todo-bin-*.pkg.tar.zst`. Provides `subq-todo` and integrates with KDE's application launcher via a `.desktop` entry and icon. |
+| `PKGBUILD`, `.SRCINFO`, `subq-todo_*.tar.gz` | AUR-ready sources generated by Tauri 2's `pacman` bundler, for publishing or building with `makepkg`. |
+| `.deb` / `.rpm` | Optional Debian/Fedora packages for other distributions. |
+
+The app uses WebKitGTK 4.1 + GTK3 (already present on CachyOS/Arch desktop installs; see `depends` in the generated PKGBUILD).
+
+### Windows 10 / 11 (x64)
+
+| Artifact | How to use |
+| --- | --- |
+| `Subq_Todo_<version>_x64-setup.exe` | NSIS installer: Start Menu shortcut, normal install/uninstall, per-user or per-machine choice. |
+| `Subq_Todo_<version>_x64_en-US.msi` | MSI installer for enterprise / winget-style deployment. |
+
+Both installers bootstrap the **WebView2 Runtime** if it is not already installed (an internet connection is needed on first install only). If you see a Windows "Unknown publisher" SmartScreen prompt, the release binaries are unsigned; you can choose **More info → Run anyway** or configure code signing (see below).
+
+---
+
+## Data storage, privacy and compatibility
+
+| Concern | Browser PWA | Tauri 2 desktop |
+| --- | --- | --- |
+| Task database | IndexedDB on origin `http://localhost:4173` | IndexedDB on Tauri's secure origin (`tauri://localhost` on Linux, `http://tauri.localhost` on Windows) |
+| WebCrypto (HMAC signing) | Available (secure context) | Available (secure context) |
+| Offline support | Service worker + IndexedDB | Bundled local assets + IndexedDB; `src/app.js` detects the desktop runtime and skips service worker registration |
+| Storage identity | Browser profile + origin | Stable `identifier: com.subqtodo.desktop` and `productName: Subq Todo` — **do not change these** between releases or the webview data directory changes |
+| Data location | Browser profile | Linux: `$XDG_DATA_HOME` / `~/.local/share` under the app/webview data dir; Windows: `%LOCALAPPDATA%\com.subqtodo.desktop\EBWebView` |
+
+The frontend is **not rewritten** for desktop: `scripts/prepare-desktop-frontend.mjs` copies the existing static frontend (`index.html`, `manifest.json`, `sw.js`, `src/`, `assets/`) into `dist-desktop/`, which Tauri packs directly into the binary/installer. `tauri.conf.json` uses `capabilities/default.json` with only `core:default` — no filesystem, shell, HTTP-plugin or window-management privileges.
+
+**Security limitation (by design):** the shared secret lives in IndexedDB/Script Properties. It authenticates requests to your Apps Script, but **cannot protect against malicious scripts running on the same origin** (XSS or a compromised browser extension). Apps Script's `CacheService` nonce/rate-limit state is best-effort; the script lock serializes sheet mutations and delivery.
+
+---
+
+## Enable email reminders
+
+The complete cloud backend lives in [`google-apps-script/`](google-apps-script/README.md). **Deployment and Google authorization are performed by you**; this repository does not claim they succeeded and contains no hardcoded recipient or shared secret.
+
+The recipient is configured through the secure `REMINDER_EMAIL` Script Property (falling back to the Google account authorized to run the Apps Script via `Session.getEffectiveUser()` when unset).
+
+### Guided `clasp` setup (minimizes manual copying)
+
+1. Create a Google Sheet (`sheets.new`) → **Extensions → Apps Script**; copy the **Script ID** from Project Settings.
+2. Copy `google-apps-script/.clasp.json.example` to `google-apps-script/.clasp.json` and paste the Script ID (or pass `CLASP_SCRIPT_ID=<id>`). This file is gitignored.
+3. Authorize `clasp` interactively **yourself**:
    ```bash
    npx --yes @google/clasp login
    ```
-5. Push the backend files, create sheets/trigger and set `REMINDER_EMAIL=novisor872@gmail.com` in Script Properties:
+4. Push the backend and run `setup()`:
    ```bash
-   npm run clasp:setup        # push + setup() + configureReminderEmail()
-   npm run clasp:push         # only push .gs files after edits
-   npm run clasp:email        # only set REMINDER_EMAIL
+   npm run clasp:setup
+   # optionally set your recipient in Script Properties:
+   npm run clasp:email -- --email you@example.com
    ```
-   `scripts/clasp-deploy.mjs` stops at the authorization step if `clasp` is not logged in; it never prints OAuth tokens or your shared secret.
-6. In Apps Script → **Project Settings → Script Properties**, add `SHARED_SECRET` with a long random value (`openssl rand -hex 32`). **Never commit it.**
-7. **Deploy → New deployment → Web app**: execute as **Me**, who has access **Anyone** (protected by the HMAC secret). Copy the `/exec` URL.
-8. In the PWA: **Settings → Gmail reminders**, paste the `/exec` URL and the same `SHARED_SECRET`, click **Save**, **Check connection**, and **Send test email**. Confirm the test email arrived at `novisor872@gmail.com`.
+   `scripts/clasp-deploy.mjs` stops at the authorization step if not logged in and never prints OAuth tokens or the shared secret.
+5. Add `SHARED_SECRET` (≥16 chars, e.g. `openssl rand -hex 32`) in **Project Settings → Script Properties**. Never commit it.
+6. Run `sendTestEmailFromEditor` to authorize MailApp, then **Deploy → New deployment → Web app**: execute as **Me**, access **Anyone** (protected by HMAC).
+7. In either the PWA or the desktop app: **Settings → Gmail reminders**, paste the `/exec` URL and the same `SHARED_SECRET`, click **Save**, **Check connection**, **Cloud status**, and **Send test email**.
 
-### Option B: manual setup (no `clasp`)
+Manual setup without `clasp` is documented in [`google-apps-script/README.md`](google-apps-script/README.md).
 
-Copy the six `.gs` files and `appsscript.json` from `google-apps-script/` into the bound Apps Script editor, then follow steps 6–8 above and run `setup()` and `sendTestEmailFromEditor()` from the editor. See [`google-apps-script/README.md`](google-apps-script/README.md) for every detail.
-
-### Delivery status in the app
-
-**Settings → Gmail reminders → Cloud status** reads aggregate delivery counts (`PENDING`, `SENT`, `FAILED`, `CANCELLED`, `EXPIRED`, `UNKNOWN`) from the Apps Script sheet. **Settings → Synchronization** shows queued operations with retry/discard controls.
-
-### Privacy model
-
-| Data | Stored where |
-| --- | --- |
-| Tasks, notes, descriptions, history, categories | IndexedDB on your device only |
-| Reminder id, opaque `taskRef`, UTC fire time, status | `Reminders` sheet in your Google Sheet |
-| Shared secret | Apps Script Script Properties + IndexedDB on your device (never in backups or logs) |
-| Email contents | Generic HTML + plain text, no task details |
+Emails keep working when your laptop is off because they are sent by Google's one-minute trigger, not by your device.
 
 ---
 
-## Security notes
+## Development
 
-- Every request is signed with HMAC-SHA256 over `${ts}.${nonce}.${payload}`; timestamps must be within ±5 minutes and nonces are single-use (cached for 10 minutes on a best-effort basis).
-- The public "Anyone" Apps Script deployment is required for browser `fetch`; the HMAC signature is the actual authorization. `doGet` is a read-only liveness probe with no capability.
-- Request validation uses strict allow-lists, so task titles/notes/categories are rejected before they can reach the Sheet.
-- Error messages are sanitized and the configured secret is redacted from frontend logs and Apps Script audit logs.
-- Backups/JSON exports exclude the secret and endpoint; the service worker caches only static app assets (not arbitrary responses).
-- **Limitation (by design):** the shared secret lives in IndexedDB on the client. It authenticates requests to your Apps Script, but **it cannot protect against malicious scripts running on the same origin** (XSS or a compromised browser extension). Apps Script's `CacheService` nonce and rate-limit state is best-effort and can be evicted or race under concurrent hits; the script lock serializes sheet mutations and delivery.
-
----
-
-## Using the app
-
-- **Add a task**: **New task** (sidebar, top bar, dashboard) or the dashboard quick-add field (press Enter). Quick-add creates an Inbox task with no deadline/reminder; use the full dialog to set a deadline and reminders.
-- **Reminders**: choose *Before deadline* (multiple offsets) or *Custom time*. Reminders must be in the future to be scheduled; past offsets/custom times are skipped.
-- **Complete / delete**: outstanding cloud reminders are cancelled automatically. Reopening a completed task reschedules eligible future reminders.
-- **Context menu**: hover a task and use `⋯` for quick actions (complete/reopen, edit, archive, delete). On mobile, the overflow menu is always visible.
-- **Sidebar**: click the collapse toggle to switch to a compact icon rail (persisted on this device).
-- **Categories**: type a category name in the task dialog or manage labels on the Categories page.
-- **Sync status**: the top bar chip shows `Synced`, `N queued`, `N sync failed`, or `Offline`.
-- **Backups**: **Settings → Backups** creates snapshots and exports/imports JSON (*Merge*: newer tasks win; *Replace all*: full restore).
-
----
-
-## Development & testing
+### Web / PWA
 
 ```bash
+npm ci
+npm run dev          # local static server at http://localhost:4173
 npm run check        # syntax check every browser module, script and sw.js
-npm test             # 155 unit + integration tests (Vitest, fake-indexeddb, happy-dom)
-npm run test:e2e     # 6 Playwright browser tests (task lifecycle, inbox, offline PWA, visuals)
-npx playwright install chromium   # one-time browser download if Playwright asks
-npm run icons        # regenerate PWA icons from scripts/generate-icons.mjs
+npm test             # unit + integration tests
+npm run test:e2e     # Playwright browser E2E tests (no real emails sent)
+npm run icons        # regenerate PWA icons
 ```
 
-The E2E suite intercepts the Apps Script endpoint with a local mock, so **no real emails are ever sent during automated tests**. It also regenerates screenshots in `artifacts/screenshots/` (desktop light/dark, task dialog, mobile light/drawer).
+### Desktop (Tauri 2)
 
-### Project structure
+Prerequisites: Rust stable (`rustup`), Node.js 22, and Linux system libraries (`webkit2gtk-4.1`, `gtk3`, `libayatana-appindicator3`, `librsvg2`, `patchelf`, `fuse`/`libfuse2`).
 
+```bash
+npm run tauri:dev          # live desktop dev window against npm run dev
+npm run tauri:build        # builds all desktop bundles for the current OS
+npm run test:desktop       # smoke-tests the built Linux binary & stable data dir
+npm run arch:package       # builds .pkg.tar.zst from Tauri's pacman output
 ```
-index.html                  App shell (theme applied before first paint)
-manifest.json, sw.js        PWA manifest and static-asset service worker
-scripts/serve.mjs           Zero-dependency static dev server
-scripts/clasp-deploy.mjs    Optional Apps Script deployment helper
-scripts/generate-icons.mjs  Zero-dependency PWA icon generator
-src/app.js                  Navigation shell, counts, routing, startup maintenance
-src/database/               IndexedDB wrapper, tasks/settings repositories, backups
-src/domain/                 Pure logic: validation, reminder plan/diff, sync queue, queries
-src/services/               Task orchestration, reminders, cloud sync, theme
-src/components/             Task dialog, task rows + context menu, modal, toasts, icons
-src/pages/                  Dashboard, task lists, categories, settings
-src/styles/main.css         Complete design system (light/dark, responsive)
-google-apps-script/         Apps Script backend, .clasp.json.example, its own README
-tests/                      Unit, integration and Playwright E2E suites
+
+To build only specific bundles (as CI does):
+```bash
+npm run tauri:build -- --bundles appimage,deb,rpm,pacman   # Linux
+npm run tauri:build -- --bundles nsis,msi                  # Windows
 ```
+
+### GitHub release process
+
+1. Ensure `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` have the intended version (e.g. `1.0.0`) and that `bundle.homepage` points to your repository URL.
+2. Commit and push, then create and push a version tag:
+   ```bash
+   git tag v1.0.0
+   git push origin v1.0.0
+   ```
+3. `.github/workflows/release.yml` creates the GitHub Release and runs two jobs in parallel:
+   - **Linux** (`ubuntu-22.04`): builds AppImage, deb, rpm, AUR-ready pacman sources and an installable `.pkg.tar.zst`.
+   - **Windows** (`windows-latest`): installs WiX v3 and builds NSIS `.exe` + MSI `.msi`.
+   All artifacts are attached to the same release using the built-in `GITHUB_TOKEN`.
+4. `.github/workflows/ci.yml` runs web checks/tests and a Linux desktop build check on pushes and PRs.
+
+**Manual GitHub settings:**
+- **Settings → Actions → General → Workflow permissions**: enable *Read and write permissions* so `GITHUB_TOKEN` can create releases and upload artifacts.
+- Confirm tag pushes (`v*`) are allowed to trigger workflows.
+- Optional: add Windows code-signing certificates as encrypted secrets and configure `bundle.windows.certificateThumbprint` / `signCommand` to eliminate SmartScreen warnings.
+- Optional: publish the generated `PKGBUILD` + `.SRCINFO` + data `.tar.gz` to the AUR.
+
+### Updating the desktop application without losing data
+
+Download the newer installer/AppImage/Arch package and install it over the existing version (or simply replace the AppImage). Because `identifier` (`com.subqtodo.desktop`), `productName` and the Tauri protocol origin remain unchanged, IndexedDB and settings are preserved across upgrades. **Take a JSON export in Settings → Backups before major upgrades or reinstalling the OS.** There is no auto-updater in this first desktop release; check GitHub Releases for new versions.
+
+---
+
+## Known platform limitations
+
+- **No auto-updater** yet (by design for the first release); updates are manual via GitHub Releases.
+- **Unsigned desktop binaries** until you configure platform code signing; macOS Gatekeeper / Windows SmartScreen may warn.
+- **AppImage** requires FUSE on distributions that do not enable it by default.
+- **Windows** requires WebView2 Runtime (bootstrapped by the installers) and WiX v3 only at build time, not for users.
+- **Google Apps Script**: one-minute triggers are approximate; free Gmail accounts have a ~100 recipient/day MailApp quota; each delivery run sends at most 20 emails; ambiguous or interrupted sends are deliberately not retried to avoid duplicates.
+- **The browser PWA and desktop app do not share the same IndexedDB** (different origins); use **Settings → Backups → Export JSON / Import JSON** to move data between them.
 
 ---
 
@@ -152,11 +180,11 @@ tests/                      Unit, integration and Playwright E2E suites
 
 | Symptom | Fix |
 | --- | --- |
-| Tasks are not saved after reload | Check that site data / IndexedDB is allowed (private modes may block it). |
-| Settings says *Authorization required* | Secret mismatch, or the web app isn't deployed with access "Anyone". |
-| *Request timestamp is outside the allowed window* | Your system clock is off by more than 5 minutes. |
-| Reminders show as `N queued` | Configure the reminder service and check the connection; queued operations sync automatically when online. |
-| Status `UNKNOWN` or `EXPIRED` in Cloud status | `UNKNOWN`: an interrupted/ambiguous send was not retried to avoid duplicates; `EXPIRED`: the reminder was over 60 minutes late and was dropped. |
-| No reminder emails | Check spam, `REMINDER_EMAIL`, MailApp quota, and that the one-minute `processDueReminders` trigger exists (run `setup()` again). |
-| `clasp` says authorization required | Run `npx --yes @google/clasp login` in your own Google account, then re-run `npm run clasp:setup`. |
-| Playwright cannot find Chromium | Run `npx playwright install chromium`. |
+| Tasks not saved after reload | Allow site data / IndexedDB (private browser modes may block it). |
+| Settings says *Authorization required* | Secret mismatch, or web app not deployed with access "Anyone". |
+| *Request timestamp is outside the allowed window* | System clock off by >5 minutes. |
+| Reminders show as `N queued` | Configure the reminder service and check the connection; queued operations sync when online. |
+| Status `UNKNOWN` or `EXPIRED` in Cloud status | `UNKNOWN`: interrupted/ambiguous send not retried to prevent duplicates; `EXPIRED`: reminder >60 min late and dropped. |
+| No reminder emails | Check spam, `REMINDER_EMAIL`, MailApp quota, and that `processDueReminders` trigger exists (run `setup()` again). |
+| `clasp` asks for authorization | Run `npx --yes @google/clasp login` in your own Google account, then re-run `npm run clasp:setup`. |
+| Windows SmartScreen warning | Unsigned release binary; choose *More info → Run anyway* or add code signing. |

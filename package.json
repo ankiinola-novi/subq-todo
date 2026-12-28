@@ -14,10 +14,17 @@
     "check": "node --check src/app.js && node scripts/check-modules.mjs",
     "clasp:setup": "node scripts/clasp-deploy.mjs",
     "clasp:push": "node scripts/clasp-deploy.mjs --push",
-    "clasp:email": "node scripts/clasp-deploy.mjs --email-only"
+    "clasp:email": "node scripts/clasp-deploy.mjs --email-only",
+    "desktop:prepare": "node scripts/prepare-desktop-frontend.mjs",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "test:desktop": "node scripts/test-desktop.mjs",
+    "arch:package": "node scripts/build-arch-package.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
+    "@tauri-apps/cli": "^2.13.1",
     "fake-indexeddb": "^6.2.2",
     "happy-dom": "^18.0.1",
     "vitest": "^3.2.4"

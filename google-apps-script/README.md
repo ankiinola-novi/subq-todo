@@ -10,18 +10,20 @@ REMINDER_ID | TASK_REF | FIRE_AT_UTC | STATUS | CREATED_AT |
 LAST_ATTEMPT_AT | SENT_AT | RETRY_COUNT | LAST_ERROR
 ```
 
-The PWA keeps the full task database in IndexedDB on your device.
+The browser PWA and Tauri 2 desktop app both keep the full task database in
+IndexedDB on your device.
 
-**Intended recipient:** `novisor872@gmail.com`, configured through the secure
-`REMINDER_EMAIL` Script Property (never hardcoded in source). Deployment and
-Google authorization are performed by you; nothing here claims they succeeded.
+**Recipient:** configured through the secure `REMINDER_EMAIL` Script
+Property (never hardcoded in source); when unset, the Apps Script owner's email
+is used via `Session.getEffectiveUser()`. Deployment and Google authorization
+are performed by you; nothing here claims they succeeded.
 
 ---
 
 ## 1. What you need
 
-- The Google account that will both own the script and receive reminders
-  (`novisor872@gmail.com`).
+- A Google account to own the Apps Script (reminders are sent via that
+  account's MailApp; `REMINDER_EMAIL` can override the recipient).
 - Google Chrome/Chromium or Edge for the folder-based backup feature in the
   PWA (optional; everything else works in Firefox/Safari too).
 - 10–15 minutes for the one-time setup.
@@ -61,9 +63,10 @@ Google authorization are performed by you; nothing here claims they succeeded.
    stores your Google password or OAuth tokens.
 4. From the repository root:
    ```bash
-   npm run clasp:setup     # clasp push + setup() + configureReminderEmail()
-   npm run clasp:push      # push .gs files only
-   npm run clasp:email     # only set REMINDER_EMAIL
+   npm run clasp:setup                                 # clasp push + setup()
+   npm run clasp:setup -- --email you@example.com      # also set REMINDER_EMAIL
+   npm run clasp:push                                  # push .gs files only
+   npm run clasp:email -- --email you@example.com      # only set REMINDER_EMAIL
    ```
    `configureReminderEmail(email)` stores the validated address in Script
    Properties and returns only a masked address; it is exposed for `clasp run`
@@ -81,7 +84,7 @@ Add script property** (or use `npm run clasp:email` after `clasp login`).
 | Property | Required | Value |
 | --- | --- | --- |
 | `SHARED_SECRET` | yes | A long random string, **exactly the same** as in the PWA settings. Generate with `openssl rand -hex 32` (64 hex chars) or `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`. Minimum 16 chars. |
-| `REMINDER_EMAIL` | yes (for delivery to the intended inbox) | `novisor872@gmail.com` — the Gmail address that receives reminders. Defaults to the account owning the script when unset. |
+| `REMINDER_EMAIL` | no (defaults to script owner) | Your chosen Gmail address. Defaults to the account owning the script when unset. |
 | `SPREADSHEET_ID` | no | Only for standalone scripts. With a bound script (recommended) leave it unset; using it requires the full `spreadsheets` scope. |
 
 **Never commit the secret or paste it into a public repository.** It lives in
@@ -99,7 +102,7 @@ two places only: Script Properties (Google) and IndexedDB on your device.
      one-minute trigger and reports the masked reminder address.
 2. Run **`sendTestEmailFromEditor`** once. This triggers the MailApp
    authorization prompt and sends one real test email to `REMINDER_EMAIL`.
-   Verify it arrived at `novisor872@gmail.com` before continuing.
+   Verify it arrived at your configured recipient before continuing.
 3. **Deploy → New deployment → Web app**:
    - Description: `Subq Todo reminders v1`
    - Execute as: **Me**
@@ -239,7 +242,7 @@ Google.
 | `The reminder service is not configured` | `SHARED_SECRET` is missing or shorter than 16 characters in Script Properties. |
 | `UNKNOWN` rows in the Sheet | An interrupted or ambiguous send was deliberately not retried to avoid duplicate emails. |
 | `EXPIRED` rows in the Sheet | The reminder was more than 60 minutes late when processed. |
-| No emails despite `SENT` rows | Check Gmail spam, the `REMINDER_EMAIL` property (`novisor872@gmail.com`), and Google's MailApp quota. |
+| No emails despite `SENT` rows | Check Gmail spam, the `REMINDER_EMAIL` property, and Google's MailApp quota. |
 | Trigger not running | Triggers page → re-run `setup()`. Apps Script quotas can throttle executions. |
 | `The Reminders sheet header does not match` | Delete the sheet (or restore the exact column header from `Config.gs`) and run `setup()` again. |
 

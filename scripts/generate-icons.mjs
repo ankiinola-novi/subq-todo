@@ -121,6 +121,7 @@ mkdirSync(OUT, { recursive: true });
 const targets = [
   ['icon-192.png', 192, {}],
   ['icon-512.png', 512, {}],
+  ['icon-1024.png', 1024, {}],
   ['icon-180.png', 180, {}],
   ['icon-maskable-512.png', 512, { maskable: true }],
 ];

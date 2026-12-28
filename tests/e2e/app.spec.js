@@ -217,6 +217,45 @@ test('redesigned navigation, inbox, collapse and cloud delivery status', async (
   expect(requests.some((request) => request.action === 'status')).toBe(true);
 });
 
+test('desktop-runtime compatibility: no service worker, WebCrypto and IndexedDB persistence', async ({ page }) => {
+  fakeCloud(page);
+  // Mirrors the Tauri 2 runtime: __TAURI_INTERNALS__ present, no service worker,
+  // local bundled assets, WebCrypto for HMAC signing and IndexedDB for storage.
+  await page.addInitScript(() => {
+    window.__TAURI_INTERNALS__ = {};
+    window.__swRegisterCalls = 0;
+    if (navigator.serviceWorker) {
+      const original = navigator.serviceWorker.register.bind(navigator.serviceWorker);
+      navigator.serviceWorker.register = (...args) => {
+        window.__swRegisterCalls += 1;
+        return original(...args);
+      };
+    }
+  });
+  await page.goto('/');
+  await expect(page.locator('.brand')).toBeVisible();
+  expect(await page.evaluate(() => window.__swRegisterCalls)).toBe(0);
+
+  const cryptoOk = await page.evaluate(async () => {
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('desktop-test-secret-1234'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('1.nonce.payload'));
+    return Array.from(new Uint8Array(sig)).length === 32;
+  });
+  expect(cryptoOk).toBe(true);
+
+  await configureCloud(page);
+  await page.locator('#sidebar').getByRole('link', { name: 'Dashboard' }).click();
+  await page.locator('.quick-add-input').fill('Desktop persisted task');
+  await page.locator('.quick-add').getByRole('button', { name: 'Add' }).click();
+  await page.locator('#sidebar').getByRole('link', { name: 'All tasks' }).click();
+  await expect(page.locator('.task-item', { hasText: 'Desktop persisted task' })).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator('.task-item', { hasText: 'Desktop persisted task' })).toBeVisible();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.locator('#cloud-endpoint')).toHaveValue('http://127.0.0.1:4173/cloud-mock');
+});
+
 test.describe('offline PWA', () => {
   test.use({ serviceWorkers: 'allow' });
 
