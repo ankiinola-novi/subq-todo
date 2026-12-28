@@ -9,10 +9,11 @@ import { listTasks } from '../database/tasks.js';
 import { getSettings } from '../database/settings.js';
 import { getAllReminders } from '../services/reminders.js';
 import { removeTask, toggleTaskArchived, toggleTaskCompleted } from '../services/taskService.js';
-import { filterTasks } from '../domain/taskQuery.js';
+import { filterTasks, groupByDeadlineDay } from '../domain/taskQuery.js';
 import { formatLongDate } from '../utils/date.js';
 
 const VIEW_META = {
+  inbox: { title: 'Inbox', subtitle: 'Unsorted tasks waiting for a category or date.', iconName: 'inbox' },
   all: { title: 'All tasks', subtitle: 'Everything that is not archived.', iconName: 'tasks' },
   today: { title: 'Today', subtitle: 'Due today. Overdue items have their own view.', iconName: 'today' },
   upcoming: { title: 'Upcoming', subtitle: 'Tasks with a deadline after today.', iconName: 'upcoming' },
@@ -115,6 +116,7 @@ export async function renderTaskList(root, { view = 'all', params = {}, refresh 
         mount(listContainer, emptyState({ iconName: 'search', title: 'No matching tasks', message: 'Try a different search or clear the filters.' }));
       } else {
         const copy = {
+          inbox: ['Inbox zero', 'Everything in your inbox has been sorted or completed.'],
           all: ['No tasks yet', 'Create your first task and it will show up here.'],
           today: ['Nothing due today', 'Tasks with today’s deadline appear here.'],
           upcoming: ['Nothing upcoming', 'Tasks with a future deadline appear here.'],
@@ -128,7 +130,7 @@ export async function renderTaskList(root, { view = 'all', params = {}, refresh 
             iconName: meta.iconName,
             title: copy[0],
             message: copy[1],
-            action: ['all', 'today', 'upcoming'].includes(view)
+            action: ['inbox', 'all', 'today', 'upcoming'].includes(view)
               ? h('button', { class: 'button primary small', type: 'button', onClick: () => openTaskModal({ onSaved: reload }) }, 'New task')
               : null,
           }),
@@ -136,19 +138,40 @@ export async function renderTaskList(root, { view = 'all', params = {}, refresh 
       }
       return;
     }
-    mount(
-      listContainer,
-      ...filtered.map((task) =>
-        taskItem(task, {
-          now,
-          onToggle: task.archived ? null : () => toggle(task),
-          onEdit: () => edit(task),
-          onArchive: () => archive(task),
-          onDelete: () => remove(task),
-          reminderCount: counts.get(task.id) ?? 0,
-        }),
-      ),
-    );
+    const renderRow = (task) =>
+      taskItem(task, {
+        now,
+        onToggle: task.archived ? null : () => toggle(task),
+        onEdit: () => edit(task),
+        onArchive: () => archive(task),
+        onDelete: () => remove(task),
+        reminderCount: counts.get(task.id) ?? 0,
+      });
+
+    if (view === 'upcoming' && filters.sort === 'deadline' && !filters.search) {
+      const groups = groupByDeadlineDay(filtered, now).filter((group) => group.date.getTime() > new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime());
+      if (groups.length) {
+        mount(
+          listContainer,
+          ...groups.map((group) =>
+            h(
+              'section',
+              { class: 'day-group' },
+              h(
+                'header',
+                { class: 'day-group-header' },
+                h('h2', { class: 'day-group-title' }, group.date.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })),
+                h('span', { class: 'day-group-count' }, String(group.tasks.length)),
+              ),
+              h('div', { class: 'task-stack' }, ...group.tasks.map(renderRow)),
+            ),
+          ),
+        );
+        return;
+      }
+    }
+
+    mount(listContainer, h('div', { class: 'task-stack' }, ...filtered.map(renderRow)));
   }
 
   function updateArchiveButton() {
@@ -275,7 +298,30 @@ export async function renderTaskList(root, { view = 'all', params = {}, refresh 
         ),
       ),
       toolbar,
-      h('div', { class: 'toolbar-meta' }, countLabel),
+      h(
+        'div',
+        { class: 'toolbar-meta' },
+        countLabel,
+        (filters.search || filters.category || filters.priority || filters.status)
+          ? h(
+              'button',
+              {
+                class: 'link-button',
+                type: 'button',
+                onClick: () => {
+                  filters.search = '';
+                  filters.category = '';
+                  filters.priority = '';
+                  filters.status = '';
+                  searchInput.value = '';
+                  for (const select of Array.from(toolbar.querySelectorAll('select')).slice(0, 3)) select.value = '';
+                  renderList();
+                },
+              },
+              'Clear filters',
+            )
+          : null,
+      ),
       listContainer,
     ),
   );

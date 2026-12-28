@@ -19,7 +19,7 @@ import {
 } from './cloud.js';
 import { emit } from './events.js';
 import { newId } from '../utils/id.js';
-import { sanitizeError } from '../utils/logger.js';
+import { sanitizeError, setRedactedSecret } from '../utils/logger.js';
 
 let activeProcess = null;
 
@@ -133,6 +133,7 @@ export async function saveCloudConfig({ endpoint, secret }) {
   const normalized = normalizeEndpoint(endpoint);
   const cleanSecret = String(secret ?? '').trim();
   if (cleanSecret.length < 16) throw new CloudConfigError('The shared secret must be at least 16 characters (32+ recommended).');
+  setRedactedSecret(cleanSecret);
   const next = await patchSetting('cloud', {
     endpoint: normalized,
     secret: cleanSecret,
@@ -145,6 +146,7 @@ export async function saveCloudConfig({ endpoint, secret }) {
 }
 
 export async function clearCloudConfig() {
+  setRedactedSecret('');
   const next = await patchSetting('cloud', {
     endpoint: '',
     secret: '',
@@ -209,8 +211,27 @@ export async function sendTestEmail({ fetchImpl } = {}) {
   }
 }
 
+/** Read delivery counts from the Apps Script sheet without exposing task data. */
+export async function fetchCloudStatus({ fetchImpl } = {}) {
+  const settings = await getSettings();
+  if (!isCloudConfigured(settings.cloud)) {
+    return { ok: false, status: 'not_configured', error: 'Configure the reminder service first.' };
+  }
+  setRedactedSecret(settings.cloud.secret);
+  try {
+    const data = await cloud.status(settings.cloud, {}, { fetchImpl });
+    return { ok: true, data };
+  } catch (error) {
+    const status = statusForError(error);
+    await recordCloudState(status, error);
+    emit('sync-status');
+    return { ok: false, status, error: sanitizeError(error) };
+  }
+}
+
 export async function getSyncStatus() {
   const [settings, entries] = await Promise.all([getSettings(), getQueue()]);
+  setRedactedSecret(settings.cloud?.secret);
   return {
     configured: isCloudConfigured(settings.cloud),
     cloud: settings.cloud,
@@ -236,6 +257,9 @@ function mapServerStatus(status) {
     SENT: 'sent',
     FAILED: 'failed',
     CANCELLED: 'cancelled',
+    EXPIRED: 'expired',
+    UNKNOWN: 'unknown',
+    RETRY_EXHAUSTED: 'failed',
   };
   return map[String(status ?? '').toUpperCase()] ?? null;
 }
@@ -296,6 +320,7 @@ async function runProcessQueue({ fetchImpl, now = new Date(), maxOps = 50 } = {}
   if (!isOnline()) return { processed: 0, skipped: 'offline' };
   const settings = await getSettings();
   const config = settings.cloud;
+  setRedactedSecret(config?.secret);
   if (!isCloudConfigured(config)) return { processed: 0, skipped: 'not_configured' };
 
   const entries = await getQueue();

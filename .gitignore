@@ -18,6 +18,7 @@ coverage/
 
 # Google authentication credentials
 .clasp.json
+google-apps-script/.clasp.json
 .clasprc.json
 credentials.json
 token.json

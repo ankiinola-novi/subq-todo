@@ -372,6 +372,7 @@ export async function openTaskModal({ task = null, defaults = {}, onSaved = null
       'section',
       { class: 'form-field reminder-field' },
       h('span', { class: 'field-label' }, 'Email reminders'),
+      h('p', { class: 'field-hint' }, 'Generic emails only — task titles and notes never leave this device.'),
       modeCards,
       modeBody,
       reminderError,
@@ -430,7 +431,8 @@ export async function openTaskModal({ task = null, defaults = {}, onSaved = null
       if (el) el.textContent = message;
     }
     for (const input of form.querySelectorAll('.input')) input.classList.remove('is-invalid');
-    const fieldMap = { title: titleInput, description: descriptionInput, notes: notesInput, category: categoryInput, deadline: deadlineDate };    for (const key of Object.keys(errors)) {
+    const fieldMap = { title: titleInput, description: descriptionInput, notes: notesInput, category: categoryInput, deadline: deadlineDate };
+    for (const key of Object.keys(errors)) {
       const input = fieldMap[key];
       if (input) input.classList.add('is-invalid');
     }

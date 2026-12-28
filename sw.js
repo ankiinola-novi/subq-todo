@@ -1,5 +1,5 @@
-/* Subq Todo service worker: app-shell precache + runtime cache. */
-const CACHE = 'subq-todo-v1';
+/* Subq Todo service worker: app-shell precache + asset runtime cache. */
+const CACHE = 'subq-todo-v2';
 
 const ASSETS = [
   './',
@@ -81,11 +81,20 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Only cache static app assets. Never cache arbitrary same-origin URLs
+  // (e.g. exported backups or user-provided data) to avoid keeping private
+  // information in the browser's HTTP cache.
+  const isAsset = url.pathname.startsWith('/src/') || url.pathname.startsWith('/assets/') || url.pathname === '/manifest.json';
+  if (!isAsset) {
+    event.respondWith(fetch(request));
+    return;
+  }
+
   event.respondWith(
     caches.match(request).then((cached) => {
       const network = fetch(request)
         .then((response) => {
-          if (response.ok) {
+          if (response.ok && response.type === 'basic') {
             const copy = response.clone();
             caches.open(CACHE).then((cache) => cache.put(request, copy));
           }

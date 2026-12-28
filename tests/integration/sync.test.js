@@ -7,6 +7,7 @@ import {
   checkConnection,
   discardQueueEntry,
   enqueueOp,
+  fetchCloudStatus,
   getQueue,
   getQueueCounts,
   processQueue,
@@ -244,6 +245,15 @@ describe('connection helpers', () => {
     const result = await sendTestEmail({ fetchImpl });
     expect(result.ok).toBe(true);
     expect(JSON.parse(fetchImpl.calls[0].body.payload).action).toBe('testEmail');
+  });
+
+  it('reads delivery counts from the cloud status action', async () => {
+    const counts = { PENDING: 2, SENT: 3, FAILED: 0, CANCELLED: 1, EXPIRED: 0, UNKNOWN: 0, RETRY_EXHAUSTED: 0 };
+    const fetchImpl = cloudFetch(() => okResponse({ counts, total: 6 }));
+    const result = await fetchCloudStatus({ fetchImpl });
+    expect(result.ok).toBe(true);
+    expect(result.data.counts).toEqual(counts);
+    expect(JSON.parse(fetchImpl.calls[0].body.payload).action).toBe('status');
   });
 
   it('reports queue counts', async () => {

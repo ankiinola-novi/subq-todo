@@ -3,7 +3,8 @@
  * handling, service worker registration and background maintenance.
  */
 import { openDatabase } from './database/db.js';
-import { setSetting } from './database/settings.js';
+import { listTasks } from './database/tasks.js';
+import { getSettings, setSetting } from './database/settings.js';
 import { applyTheme, getThemePreference, setThemePreference, watchSystemTheme } from './services/theme.js';
 import { parseRoute, renderRoute } from './router.js';
 import { navigate } from './services/navigation.js';
@@ -15,6 +16,7 @@ import { on } from './services/events.js';
 import { ensureQueueConsistency, reconcileAllTasks } from './services/reminders.js';
 import { getQueueCounts, isOnline, processQueue } from './services/sync.js';
 import { maybeAutoBackup } from './database/backups.js';
+import { getViewCounts } from './domain/taskQuery.js';
 import { logError } from './utils/logger.js';
 
 const NAV_GROUPS = [
@@ -22,18 +24,19 @@ const NAV_GROUPS = [
     label: 'Workspace',
     items: [
       { path: '/dashboard', label: 'Dashboard', iconName: 'dashboard' },
-      { path: '/tasks', label: 'All tasks', iconName: 'tasks' },
-      { path: '/today', label: 'Today', iconName: 'today' },
-      { path: '/upcoming', label: 'Upcoming', iconName: 'upcoming' },
-      { path: '/overdue', label: 'Overdue', iconName: 'overdue' },
+      { path: '/inbox', label: 'Inbox', iconName: 'inbox', count: 'inbox' },
+      { path: '/today', label: 'Today', iconName: 'today', count: 'today' },
+      { path: '/upcoming', label: 'Upcoming', iconName: 'upcoming', count: 'upcoming' },
+      { path: '/overdue', label: 'Overdue', iconName: 'overdue', count: 'overdue', tone: 'danger' },
     ],
   },
   {
     label: 'Library',
     items: [
-      { path: '/completed', label: 'Completed', iconName: 'completed' },
-      { path: '/archived', label: 'Archived', iconName: 'archive' },
-      { path: '/categories', label: 'Categories', iconName: 'tag' },
+      { path: '/tasks', label: 'All tasks', iconName: 'tasks' },
+      { path: '/completed', label: 'Completed', iconName: 'completed', count: 'completed' },
+      { path: '/archived', label: 'Archived', iconName: 'archive', count: 'archived' },
+      { path: '/categories', label: 'Categories', iconName: 'tag', count: 'categories' },
     ],
   },
   {
@@ -44,6 +47,7 @@ const NAV_GROUPS = [
 
 const VIEW_LABELS = {
   dashboard: 'Dashboard',
+  inbox: 'Inbox',
   tasks: 'All tasks',
   today: 'Today',
   upcoming: 'Upcoming',
@@ -54,8 +58,38 @@ const VIEW_LABELS = {
   settings: 'Settings',
 };
 
+const COLLAPSE_KEY = 'subq-sidebar-collapsed';
+
 let renderToken = 0;
 let queueBadgeTimer = null;
+
+function isCollapsed() {
+  try {
+    return localStorage.getItem(COLLAPSE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function applyCollapse(collapsed) {
+  document.body.classList.toggle('sidebar-collapsed', collapsed);
+  const button = document.querySelector('.sidebar-collapse');
+  if (button) {
+    button.setAttribute('aria-expanded', String(!collapsed));
+    button.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+    mount(button, h('span', { html: icon(collapsed ? 'chevron-right' : 'chevron-left', 16) }));
+  }
+}
+
+function toggleSidebarCollapse() {
+  const next = !isCollapsed();
+  try {
+    localStorage.setItem(COLLAPSE_KEY, next ? '1' : '0');
+  } catch {
+    /* ignore storage errors */
+  }
+  applyCollapse(next);
+}
 
 /* ------------------------------------------------------------------ */
 /* Shell                                                               */
@@ -64,9 +98,15 @@ let queueBadgeTimer = null;
 function navLink(item) {
   return h(
     'a',
-    { class: 'nav-link', href: `#${item.path}`, dataset: { path: item.path } },
-    h('span', { class: 'nav-icon', html: icon(item.iconName, 17) }),
+    {
+      class: 'nav-link',
+      href: `#${item.path}`,
+      dataset: { path: item.path },
+      title: item.label,
+    },
+    h('span', { class: 'nav-icon', html: icon(item.iconName, 18) }),
     h('span', { class: 'nav-label' }, item.label),
+    item.count ? h('span', { class: `nav-count ${item.tone ? `tone-${item.tone}` : ''}`.trim(), dataset: { count: item.count }, hidden: true }) : null,
   );
 }
 
@@ -74,7 +114,7 @@ function themeButton() {
   const button = h('button', { class: 'theme-toggle', type: 'button' });
   const paint = () => {
     const isDark = document.documentElement.dataset.theme === 'dark';
-    mount(button, h('span', { html: icon(isDark ? 'sun' : 'moon', 16) }), h('span', {}, isDark ? 'Light mode' : 'Dark mode'));
+    mount(button, h('span', { html: icon(isDark ? 'sun' : 'moon', 16) }), h('span', { class: 'theme-toggle-label' }, isDark ? 'Light mode' : 'Dark mode'));
     button.setAttribute('aria-label', isDark ? 'Switch to light theme' : 'Switch to dark theme');
   };
   button.addEventListener('click', async () => {
@@ -101,6 +141,19 @@ function buildSidebar() {
     h('span', { class: 'brand-text' }, h('strong', {}, 'Subq'), h('span', {}, 'Todo')),
   );
 
+  const quickAdd = h(
+    'button',
+    {
+      class: 'sidebar-quick-add',
+      type: 'button',
+      title: 'New task',
+      'aria-label': 'New task',
+      onClick: () => openTaskModal({ onSaved: () => renderCurrentRoute() }),
+    },
+    h('span', { html: icon('plus', 17) }),
+    h('span', { class: 'sidebar-quick-add-label' }, 'New task'),
+  );
+
   const nav = h(
     'nav',
     { class: 'sidebar-nav' },
@@ -115,15 +168,35 @@ function buildSidebar() {
   );
 
   const connectivity = h('span', { class: 'connectivity' });
+  const collapseButton = h(
+    'button',
+    { class: 'icon-button sidebar-collapse', type: 'button', onClick: toggleSidebarCollapse },
+    h('span', { html: icon('chevron-left', 16) }),
+  );
   const footer = h(
     'div',
     { class: 'sidebar-footer' },
     themeButton(),
-    h('div', { class: 'sidebar-status' }, connectivity),
-    h('p', { class: 'sidebar-note' }, 'Local-first · IndexedDB'),
+    h('div', { class: 'sidebar-status' }, connectivity, collapseButton),
+    h('p', { class: 'sidebar-note' }, 'Local-first · Private by design'),
   );
 
-  mount(sidebar, brand, nav, footer);
+  mount(sidebar, h('div', { class: 'sidebar-top' }, brand, quickAdd), nav, footer);
+  applyCollapse(isCollapsed());
+}
+
+async function refreshNavCounts() {
+  try {
+    const [tasks, settings] = await Promise.all([listTasks(), getSettings()]);
+    const counts = getViewCounts(tasks, new Date(), settings);
+    for (const el of document.querySelectorAll('.nav-count')) {
+      const value = counts[el.dataset.count] ?? 0;
+      el.textContent = String(value);
+      el.hidden = value === 0;
+    }
+  } catch (error) {
+    logError('app.navCounts', error);
+  }
 }
 
 function buildTopbar() {
@@ -156,7 +229,6 @@ function buildTopbar() {
 }
 
 let topbarRefs = null;
-let sidebarRefs = null;
 
 function toggleDrawer(force) {
   const sidebar = document.getElementById('sidebar');
@@ -170,7 +242,7 @@ function toggleDrawer(force) {
 function updateActiveNav(view) {
   for (const link of document.querySelectorAll('.nav-link')) {
     const path = link.dataset.path?.replace(/^\//, '');
-    const active = path === view || (view === 'dashboard' && path === 'dashboard');
+    const active = path === view;
     link.classList.toggle('is-active', Boolean(active));
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -184,7 +256,11 @@ function updateTopbar(view) {
 
 function updateConnectivity() {
   for (const el of document.querySelectorAll('.connectivity')) {
-    mount(el, h('span', { class: `status-dot ${isOnline() ? 'online' : 'offline'}` }), isOnline() ? 'Online' : 'Offline');
+    mount(
+      el,
+      h('span', { class: `status-dot ${isOnline() ? 'online' : 'offline'}` }),
+      h('span', { class: 'connectivity-label' }, isOnline() ? 'Online' : 'Offline'),
+    );
   }
   if (topbarRefs?.syncChip) {
     const chip = topbarRefs.syncChip;
@@ -199,6 +275,7 @@ async function updateQueueBadge() {
     const counts = await getQueueCounts();
     const chip = topbarRefs.syncChip;
     const label = chip.querySelector('.status-chip-label');
+    chip.classList.toggle('is-warning', !isOnline() || counts.failed > 0);
     if (!isOnline()) label.textContent = 'Offline';
     else if (counts.failed) label.textContent = `${counts.failed} sync failed`;
     else if (counts.pending) label.textContent = `${counts.pending} queued`;
@@ -223,12 +300,12 @@ async function renderCurrentRoute() {
   updateActiveNav(route.view);
   updateTopbar(route.view);
   toggleDrawer(false);
+  refreshNavCounts();
   const main = document.getElementById('main');
   try {
     await renderRoute(main, route, { refresh: renderCurrentRoute, navigate });
     if (token !== renderToken) return;
     main.classList.remove('page-enter');
-    // Force a reflow so the animation restarts for each navigation.
     void main.offsetWidth;
     main.classList.add('page-enter');
     main.scrollTop = 0;
@@ -279,7 +356,6 @@ function registerServiceWorker() {
   const register = () => {
     navigator.serviceWorker.register('./sw.js').catch((error) => logError('app.serviceWorker', error));
   };
-  // init() is async; the load event may already have fired by now.
   if (document.readyState === 'complete') register();
   else window.addEventListener('load', register, { once: true });
 }
@@ -323,6 +399,7 @@ async function init() {
   on('sync-queue-changed', scheduleQueueBadge);
   on('sync-status', scheduleQueueBadge);
   on('tasks-changed', () => {
+    refreshNavCounts();
     if (!isOnline()) return;
     processQueue().catch((error) => logError('app.syncAfterChange', error));
   });

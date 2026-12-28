@@ -7,6 +7,14 @@ import { addCategory, getSettings, removeCategory } from '../database/settings.j
 import { getCategorySummary } from '../domain/taskQuery.js';
 import { navigate } from '../services/navigation.js';
 
+const TONES = ['violet', 'indigo', 'teal', 'amber', 'rose', 'sky'];
+
+function toneFor(name) {
+  let hash = 0;
+  for (const char of String(name)) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return TONES[hash % TONES.length];
+}
+
 export async function renderCategories(root) {
   const [tasks, settings] = await Promise.all([listTasks(), getSettings()]);
   const summary = getCategorySummary(tasks);
@@ -43,7 +51,7 @@ export async function renderCategories(root) {
     const percent = entry.total ? Math.round((entry.completed / entry.total) * 100) : 0;
     return h(
       'article',
-      { class: 'category-card' },
+      { class: `category-card tone-${toneFor(name)}` },
       h(
         'div',
         { class: 'category-card-head' },
@@ -65,7 +73,7 @@ export async function renderCategories(root) {
           h('span', { html: icon('close', 13) }),
         ),
       ),
-      h('p', { class: 'category-counts' }, `${entry.active} active · ${entry.completed} completed`),
+      h('p', { class: 'category-counts' }, h('strong', {}, String(entry.active)), ' active · ', h('strong', {}, String(entry.completed)), ' completed'),
       h('div', { class: 'progress-track', role: 'progressbar', 'aria-valuenow': percent, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('div', { class: 'progress-fill', style: { width: `${percent}%` } })),
       h(
         'button',
@@ -84,13 +92,7 @@ export async function renderCategories(root) {
       h(
         'header',
         { class: 'page-header' },
-        h(
-          'div',
-          {},
-          h('p', { class: 'eyebrow' }, 'Organize'),
-          h('h1', { class: 'page-title' }, 'Categories'),
-          h('p', { class: 'page-subtitle' }, 'Group tasks by context. Categories are just labels stored on this device.'),
-        ),
+        h('div', {}, h('p', { class: 'eyebrow' }, 'Organize'), h('h1', { class: 'page-title' }, 'Categories'), h('p', { class: 'page-subtitle' }, 'Group tasks by context. Categories are just labels stored on this device.')),
         addForm,
       ),
       cards.length ? h('div', { class: 'category-grid' }, ...cards) : emptyState({ iconName: 'tag', title: 'No categories yet', message: 'Add one above, or create a task with a category.', action: addForm }),

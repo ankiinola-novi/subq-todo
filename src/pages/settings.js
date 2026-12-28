@@ -8,6 +8,7 @@ import {
   clearCloudConfig,
   clearQueue,
   discardQueueEntry,
+  fetchCloudStatus,
   getSyncStatus,
   processQueue,
   retryQueueEntry,
@@ -229,6 +230,34 @@ export async function renderSettings(root) {
       settings.cloud.lastSyncAt ? h('span', { class: 'muted' }, `· Last sync ${formatRelative(settings.cloud.lastSyncAt)}`) : null,
     ),
     settings.cloud.lastError ? h('p', { class: 'inline-note danger' }, h('span', { html: icon('alert', 15) }), settings.cloud.lastError) : null,
+    h('div', { class: 'cloud-delivery' }, h('div', { id: 'cloud-status-summary', class: 'cloud-delivery-summary' }, h('span', { class: 'field-hint' }, 'Refresh to see delivery counts from your Apps Script sheet.')),
+      h(
+        'button',
+        {
+          class: 'button ghost small',
+          type: 'button',
+          disabled: !configured,
+          onClick: async () => {
+            const result = await fetchCloudStatus();
+            const box = document.getElementById('cloud-status-summary');
+            if (result.ok) {
+              const counts = result.data?.counts ?? {};
+              mount(
+                box,
+                ...['PENDING', 'SENT', 'FAILED', 'CANCELLED', 'EXPIRED', 'UNKNOWN']
+                  .filter((key) => counts[key] !== undefined)
+                  .map((key) => h('span', { class: `delivery-pill delivery-${key.toLowerCase()}` }, h('strong', {}, String(counts[key])), key.toLowerCase())),
+              );
+              toast('Cloud delivery status refreshed', { type: 'success' });
+            } else {
+              toast(result.error ?? 'Could not read cloud status.', { type: 'error' });
+            }
+          },
+        },
+        h('span', { html: icon('refresh', 14) }),
+        'Cloud status',
+      ),
+    ),
     h('div', { class: 'form-field' }, h('label', { class: 'field-label', for: 'cloud-endpoint' }, 'Web app URL'), endpointInput),
     h('div', { class: 'form-field' }, h('label', { class: 'field-label', for: 'cloud-secret' }, 'Shared secret'), h('div', { class: 'input-with-button' }, secretInput, secretToggle)),
     h(
@@ -315,7 +344,7 @@ export async function renderSettings(root) {
         'ol',
         { class: 'setup-steps' },
         h('li', {}, 'Create a Google Sheet and open Extensions → Apps Script.'),
-        h('li', {}, 'Add the files from google-apps-script/ in this project, then set Script Properties SHARED_SECRET and REMINDER_EMAIL.'),
+        h('li', {}, 'Add the files from google-apps-script/ in this project, then set Script Properties SHARED_SECRET and REMINDER_EMAIL (the Gmail address that receives reminders).'),
         h('li', {}, 'Run setup() once and authorize Google Sheets, triggers and MailApp (send email).'),
         h('li', {}, 'Deploy → New deployment → Web app, execute as yourself, access "Anyone". The HMAC shared secret protects the endpoint.'),
         h('li', {}, 'Paste the /exec URL and the same shared secret here, then use "Check connection" and "Send test email".'),
@@ -756,7 +785,9 @@ export async function renderSettings(root) {
       h('li', {}, 'Email content is generic and never includes task titles or notes.'),
       h('li', {}, 'Reminder emails are sent by Google Apps Script, so they keep working when this laptop is off.'),
       h('li', {}, 'Scheduler runs are approximate: Google may deliver a reminder a little late.'),
-      h('li', {}, 'Email delivery is at-least-once: a crash between sending and recording could duplicate one email.'),
+      h('li', {}, 'Emails use an HTML template with a plain-text fallback and contain no task details.'),
+      h('li', {}, 'Ambiguous or interrupted sends are not retried, preventing duplicate emails at the cost of occasionally dropping one.'),
+      h('li', {}, 'The shared secret is stored in this browser (IndexedDB): it protects requests, but cannot resist malicious scripts running on the same origin.'),
     ),
     h('p', { class: 'field-hint' }, 'Version 1.0.0 · No accounts · No tracking · No paid services'),
   );
@@ -779,8 +810,26 @@ export async function renderSettings(root) {
       ),
       h(
         'div',
-        { class: 'settings-sections' },
-        section({ id: 'appearance', iconName: 'sun', title: 'Appearance', description: 'Theme is remembered on this device.', body: themeBody }),
+        { class: 'settings-layout' },
+        h(
+          'nav',
+          { class: 'settings-nav', 'aria-label': 'Settings sections' },
+          ...[
+            ['appearance', 'Appearance', 'sun'],
+            ['reminders', 'Gmail reminders', 'bell'],
+            ['sync', 'Synchronization', 'cloud'],
+            ['backups', 'Backups', 'database'],
+            ['local-data', 'Local data', 'folder'],
+            ['about', 'Privacy & about', 'shield'],
+          ].map(([id, label, iconName]) =>
+            h('a', { class: 'settings-nav-link', href: `#settings-${id}`, onClick: (event) => { event.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
+              h('span', { html: icon(iconName, 15) }), label),
+          ),
+        ),
+        h(
+          'div',
+          { class: 'settings-sections' },
+          section({ id: 'appearance', iconName: 'sun', title: 'Appearance', description: 'Theme is remembered on this device.', body: themeBody }),
         section({
           id: 'reminders',
           iconName: 'bell',
@@ -803,7 +852,8 @@ export async function renderSettings(root) {
           body: backupBody,
         }),
         section({ id: 'local-data', iconName: 'folder', title: 'Local data', description: 'What is stored in this browser.', body: localBody }),
-        section({ id: 'about', iconName: 'shield', title: 'Privacy & about', description: 'How the pieces fit together.', body: aboutBody }),
+          section({ id: 'about', iconName: 'shield', title: 'Privacy & about', description: 'How the pieces fit together.', body: aboutBody }),
+        ),
       ),
     ),
   );

@@ -4,7 +4,7 @@
  */
 import { endOfLocalDay, isSameLocalDay, startOfLocalDay } from '../utils/date.js';
 
-export const TASK_VIEWS = ['all', 'today', 'upcoming', 'overdue', 'completed', 'archived'];
+export const TASK_VIEWS = ['inbox', 'all', 'today', 'upcoming', 'overdue', 'completed', 'archived'];
 
 export function isActive(task) {
   return Boolean(task) && !task.completed && !task.archived;
@@ -26,6 +26,8 @@ export function isUpcoming(task, now = new Date()) {
 
 export function applyView(tasks, view, now = new Date()) {
   switch (view) {
+    case 'inbox':
+      return tasks.filter((t) => isActive(t) && (t.category || 'Inbox') === 'Inbox');
     case 'today':
       return tasks.filter((t) => isDueToday(t, now));
     case 'upcoming':
@@ -114,6 +116,21 @@ export function nextUpcoming(tasks, now = new Date(), limit = 5) {
     .filter((t) => isActive(t) && t.deadline && Date.parse(t.deadline) >= startOfLocalDay(now).getTime())
     .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline))
     .slice(0, limit);
+}
+
+/** Counts shown in the navigation sidebar. */
+export function getViewCounts(tasks, now = new Date(), settings = {}) {
+  const list = tasks ?? [];
+  return {
+    inbox: list.filter((t) => isActive(t) && (t.category || 'Inbox') === 'Inbox').length,
+    all: list.filter((t) => !t.archived && !t.completed).length,
+    today: list.filter((t) => isDueToday(t, now)).length,
+    upcoming: list.filter((t) => isUpcoming(t, now)).length,
+    overdue: list.filter((t) => isOverdue(t, now)).length,
+    completed: list.filter((t) => t.completed && !t.archived).length,
+    archived: list.filter((t) => t.archived).length,
+    categories: new Set([...(settings.categories ?? []), ...list.map((t) => t.category || 'Inbox')]).size,
+  };
 }
 
 export function getCategorySummary(tasks) {

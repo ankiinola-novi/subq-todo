@@ -37,6 +37,9 @@ function fakeCloud(page) {
       case 'health':
         data = { status: 'ok', service: 'subq-todo-reminders' };
         break;
+      case 'status':
+        data = { total: 1, counts: { PENDING: 1, SENT: 0, FAILED: 0, CANCELLED: 0, EXPIRED: 0, UNKNOWN: 0, RETRY_EXHAUSTED: 0 }, upcoming: [] };
+        break;
       case 'testEmail':
         data = { sentTo: 'ow***@example.com' };
         break;
@@ -178,6 +181,40 @@ test('mobile layout, navigation drawer and theme persistence', async ({ page }) 
   await page.locator('.menu-button').click();
   await page.locator('.theme-toggle').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+});
+
+test('redesigned navigation, inbox, collapse and cloud delivery status', async ({ page }) => {
+  const requests = fakeCloud(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+
+  // Collapsible sidebar persists across reloads.
+  await page.locator('.sidebar-collapse').click();
+  await expect(page.locator('body')).toHaveClass(/sidebar-collapsed/);
+  await page.reload();
+  await expect(page.locator('body')).toHaveClass(/sidebar-collapsed/);
+  await page.locator('.sidebar-collapse').click();
+  await expect(page.locator('body')).not.toHaveClass(/sidebar-collapsed/);
+
+  // Quick add places a task in Inbox and updates the sidebar count.
+  await page.locator('.quick-add-input').fill('Sort the inbox');
+  await page.locator('.quick-add').getByRole('button', { name: 'Add' }).click();
+  await expect(page.locator('#sidebar .nav-link[data-path="/inbox"] .nav-count')).toHaveText('1');
+  await page.locator('#sidebar').getByRole('link', { name: 'Inbox' }).click();
+  await expect(page.locator('.task-item', { hasText: 'Sort the inbox' })).toBeVisible();
+
+  // Overflow context menu offers task actions.
+  await page.locator('.task-item', { hasText: 'Sort the inbox' }).locator('.task-more').click();
+  await expect(page.locator('.task-menu')).toBeVisible();
+  await page.locator('.task-menu').getByRole('button', { name: 'Edit task' }).click();
+  await expect(page.locator('.modal')).toBeVisible();
+  await page.locator('.modal').getByRole('button', { name: 'Cancel' }).click();
+
+  // Settings can refresh delivery counts from the cloud status action.
+  await configureCloud(page);
+  await page.getByRole('button', { name: 'Cloud status' }).click();
+  await expect(page.locator('#cloud-status-summary .delivery-pill').first()).toBeVisible();
+  expect(requests.some((request) => request.action === 'status')).toBe(true);
 });
 
 test.describe('offline PWA', () => {

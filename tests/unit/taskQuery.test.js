@@ -3,6 +3,7 @@ import {
   filterTasks,
   getCategorySummary,
   getDashboardStats,
+  getViewCounts,
   groupByDeadlineDay,
   isDueToday,
   isOverdue,
@@ -66,6 +67,7 @@ describe('filterTasks', () => {
   });
 
   it('filters by view', () => {
+    expect(filterTasks([...tasks, task({ id: 'g', title: 'Unsorted', category: 'Inbox' })], { view: 'inbox' }, NOW).map((t) => t.id)).toEqual(['g']);
     expect(filterTasks(tasks, { view: 'today' }, NOW).map((t) => t.id)).toEqual(['b']);
     expect(filterTasks(tasks, { view: 'upcoming' }, NOW).map((t) => t.id)).toEqual(['a']);
     expect(filterTasks(tasks, { view: 'overdue' }, NOW).map((t) => t.id)).toEqual(['c', 'f']);
@@ -121,6 +123,11 @@ describe('dashboard stats and categories', () => {
     const summary = getCategorySummary(tasks);
     expect(summary.find((entry) => entry.name === 'Work')).toMatchObject({ total: 4, completed: 1 });
     expect(summary.find((entry) => entry.name === 'Personal')).toMatchObject({ total: 1, active: 0 });
+  });
+
+  it('computes sidebar counts', () => {
+    const counts = getViewCounts(tasks, NOW, { categories: ['Work'] });
+    expect(counts).toMatchObject({ inbox: 0, all: 3, today: 1, upcoming: 1, overdue: 1, completed: 1, archived: 1, categories: 2 });
   });
 
   it('groups by local deadline day', () => {

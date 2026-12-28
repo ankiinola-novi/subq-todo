@@ -174,7 +174,7 @@ export async function reconcileAllTasks({ now = new Date() } = {}) {
 
 export async function getReminderStats() {
   const reminders = await getAllReminders();
-  const stats = { pending: 0, scheduled: 0, sent: 0, failed: 0, cancelled: 0, total: reminders.length };
+  const stats = { pending: 0, scheduled: 0, sent: 0, failed: 0, cancelled: 0, expired: 0, unknown: 0, total: reminders.length };
   for (const reminder of reminders) {
     if (stats[reminder.status] !== undefined) stats[reminder.status] += 1;
   }

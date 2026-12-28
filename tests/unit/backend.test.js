@@ -205,7 +205,11 @@ describe('scheduled processing', () => {
     expect(run.sent).toBe(1);
     expect(app.mocks.mail.sent).toHaveLength(1);
     expect(app.mocks.mail.sent[0]).toMatchObject({ to: 'owner@example.com', subject: 'Task Reminder' });
-    // Generic email: no task content can leak because none is ever stored.
+    // Generic HTML + plain-text fallback; no task content can leak.
+    expect(app.mocks.mail.sent[0].body).toContain('Task Reminder');
+    expect(app.mocks.mail.sent[0].htmlBody).toContain('<!doctype html>');
+    expect(app.mocks.mail.sent[0].htmlBody).toContain('Subq Todo');
+    expect(app.mocks.mail.sent[0].htmlBody).not.toContain(TASK_REF);
     expect(app.mocks.mail.sent[0].body).not.toContain(TASK_REF);
     const row = reminderRows(app.sandbox)[0];
     expect(row[3]).toBe('SENT');
@@ -220,8 +224,8 @@ describe('scheduled processing', () => {
     expect(app.mocks.mail.sent).toHaveLength(0);
   });
 
-  it('records failures, retries after backoff and can succeed later', () => {
-    app.mocks.mail.failWith = new Error('Temporary MailApp failure');
+  it('retries quota failures after backoff and can succeed later', () => {
+    app.mocks.mail.failWith = new Error('Quota exceeded for daily email quota');
     post(reminderPayload({ fireAtUtc: pastIso() }));
     const run = app.sandbox.processDueReminders();
     expect(run.sent).toBe(0);
@@ -229,7 +233,7 @@ describe('scheduled processing', () => {
     let row = reminderRows(app.sandbox)[0];
     expect(row[3]).toBe('FAILED');
     expect(row[7]).toBe(1);
-    expect(row[8]).toContain('Temporary');
+    expect(row[8]).toContain('Quota');
 
     app.mocks.mail.failWith = null;
     app.sandbox.CONFIG.RETRY_BACKOFF_MINUTES = [0];
@@ -238,6 +242,27 @@ describe('scheduled processing', () => {
     row = reminderRows(app.sandbox)[0];
     expect(row[3]).toBe('SENT');
     expect(app.mocks.mail.sent).toHaveLength(1);
+  });
+
+  it('never retries an ambiguous MailApp failure to prevent duplicate emails', () => {
+    app.mocks.mail.failWith = new Error('Unexpected MailApp failure');
+    post(reminderPayload({ fireAtUtc: pastIso() }));
+    expect(app.sandbox.processDueReminders().sent).toBe(0);
+    expect(reminderRows(app.sandbox)[0][3]).toBe('UNKNOWN');
+    expect(reminderRows(app.sandbox)[0][8]).toContain('not retried');
+
+    app.mocks.mail.failWith = null;
+    app.sandbox.CONFIG.RETRY_BACKOFF_MINUTES = [0];
+    expect(app.sandbox.processDueReminders().sent).toBe(0);
+    expect(app.mocks.mail.sent).toHaveLength(0);
+  });
+
+  it('expires reminders that became too far past their fire time', () => {
+    post(reminderPayload({ fireAtUtc: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString() }));
+    const run = app.sandbox.processDueReminders();
+    expect(run.sent).toBe(0);
+    expect(reminderRows(app.sandbox)[0][3]).toBe('EXPIRED');
+    expect(app.mocks.mail.sent).toHaveLength(0);
   });
 
   it('stops retrying after the retry limit', () => {
@@ -271,7 +296,7 @@ describe('scheduled processing', () => {
     expect(response.error.code).toBe('busy');
   });
 
-  it('recovers stale SENDING rows as failed without immediately resending', () => {
+  it('recovers stale SENDING rows as UNKNOWN without ever resending', () => {
     post(reminderPayload({ fireAtUtc: pastIso() }));
     const sheet = app.mocks.spreadsheet.getSheetByName('Reminders');
     sheet.rows[1][3] = 'SENDING';
@@ -279,8 +304,10 @@ describe('scheduled processing', () => {
     const run = app.sandbox.processDueReminders();
     expect(run.sent).toBe(0);
     const row = reminderRows(app.sandbox)[0];
-    expect(row[3]).toBe('FAILED');
+    expect(row[3]).toBe('UNKNOWN');
     expect(row[8]).toContain('delivery unknown');
+    expect(app.mocks.mail.sent).toHaveLength(0);
+    expect(app.sandbox.processDueReminders().sent).toBe(0);
     expect(app.mocks.mail.sent).toHaveLength(0);
   });
 });
@@ -302,6 +329,8 @@ describe('status and test email', () => {
     expect(response.data.sentTo).toBe('ow***@example.com');
     expect(app.mocks.mail.sent).toHaveLength(1);
     expect(app.mocks.mail.sent[0].subject).toBe('Subq Todo test reminder');
+    expect(app.mocks.mail.sent[0].body).toContain('This is a test reminder');
+    expect(app.mocks.mail.sent[0].htmlBody).toContain('<!doctype html>');
   });
 
   it('does not claim success when MailApp fails', () => {
@@ -332,5 +361,12 @@ describe('setup', () => {
     expect(app.mocks.scriptTriggers).toHaveLength(1);
     expect(app.sandbox.removeTrigger_()).toBe(1);
     expect(app.mocks.scriptTriggers).toHaveLength(0);
+  });
+
+  it('stores the intended recipient through Script Properties with validation', () => {
+    const result = app.sandbox.configureReminderEmail('novisor872@gmail.com');
+    expect(result).toMatchObject({ configured: true, reminderEmail: 'no***@gmail.com' });
+    expect(app.mocks.properties.REMINDER_EMAIL).toBe('novisor872@gmail.com');
+    expect(() => app.sandbox.configureReminderEmail('not-an-email')).toThrow(/valid email/);
   });
 });

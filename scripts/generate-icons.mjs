@@ -7,8 +7,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const OUT = join(process.cwd(), 'assets', 'icons');
-const BG = [46, 95, 79]; // #2e5f4f
-const FG = [244, 241, 232]; // #f4f1e8
+const BG = [109, 74, 255]; // #6d4aff
+const FG = [255, 255, 255]; // #ffffff
 
 /* ---------------- PNG encoding ---------------- */
 
@@ -132,8 +132,8 @@ for (const [name, size, options] of targets) {
 }
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Subq Todo">
-  <rect width="64" height="64" rx="15" fill="#2e5f4f"/>
-  <path d="M17 33.5l10 10 20-23" fill="none" stroke="#f4f1e8" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect width="64" height="64" rx="15" fill="#6d4aff"/>
+  <path d="M17 33.5l10 10 20-23" fill="none" stroke="#ffffff" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
 `;
 writeFileSync(join(OUT, 'icon.svg'), svg);

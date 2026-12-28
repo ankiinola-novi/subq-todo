@@ -16,6 +16,7 @@ function metaChip(iconName, text, extraClass = '') {
 
 /**
  * One task row, shared by the dashboard and list pages.
+ * Keeps accessible inline actions plus an overflow context menu.
  */
 export function taskItem(
   task,
@@ -45,10 +46,58 @@ export function taskItem(
       h('span', { html: icon(iconName, 16) }),
     );
 
+  let menu = null;
+  const closeMenu = () => {
+    menu?.remove();
+    menu = null;
+    document.removeEventListener('click', onOutsideClick, true);
+    document.removeEventListener('keydown', onEscape, true);
+  };
+  const onOutsideClick = (event) => {
+    if (menu && !menu.contains(event.target) && !event.target.closest('.task-more')) closeMenu();
+  };
+  const onEscape = (event) => {
+    if (event.key === 'Escape') closeMenu();
+  };
+  const menuItem = (iconName, label, handler, danger = false) =>
+    h(
+      'button',
+      {
+        class: `task-menu-item ${danger ? 'danger-text' : ''}`.trim(),
+        type: 'button',
+        onClick: () => {
+          closeMenu();
+          handler();
+        },
+      },
+      h('span', { html: icon(iconName, 15) }),
+      label,
+    );
+
   if (showActions) {
     if (onEdit) actions.push(actionButton('edit', 'Edit task', onEdit));
     if (onArchive) actions.push(actionButton(task.archived ? 'undo' : 'archive', task.archived ? 'Restore from archive' : 'Archive task', onArchive));
     if (onDelete) actions.push(actionButton('trash', 'Delete task', onDelete, 'danger'));
+    const menuEntries = [];
+    if (onToggle) menuEntries.push(menuItem('check-circle', task.completed ? 'Reopen task' : 'Mark complete', onToggle));
+    if (onEdit) menuEntries.push(menuItem('edit', 'Edit task', onEdit));
+    if (onArchive) menuEntries.push(menuItem(task.archived ? 'undo' : 'archive', task.archived ? 'Restore from archive' : 'Archive task', onArchive));
+    if (onDelete) menuEntries.push(menuItem('trash', 'Delete task', onDelete, true));
+    if (menuEntries.length) {
+      const more = actionButton('more', 'More actions', (event) => {
+        event.stopPropagation();
+        if (menu) {
+          closeMenu();
+          return;
+        }
+        menu = h('div', { class: 'task-menu', role: 'menu' }, ...menuEntries);
+        article.append(menu);
+        document.addEventListener('click', onOutsideClick, true);
+        document.addEventListener('keydown', onEscape, true);
+      });
+      more.classList.add('task-more');
+      actions.push(more);
+    }
   }
 
   const checkbox = onToggle
@@ -73,7 +122,7 @@ export function taskItem(
   const meta = h(
     'div',
     { class: 'task-meta' },
-    metaChip('tag', task.category || 'Inbox'),
+    h('span', { class: 'category-badge' }, h('span', { class: 'category-badge-dot', 'aria-hidden': 'true' }), task.category || 'Inbox'),
     h(
       'span',
       { class: `priority-badge priority-${task.priority}` },
@@ -86,9 +135,12 @@ export function taskItem(
     task.completed && task.completedAt ? metaChip('check-circle', 'Completed') : null,
   );
 
-  return h(
+  const article = h(
     'article',
-    { class: `task-item ${task.completed ? 'is-completed' : ''} ${overdue ? 'is-overdue' : ''} ${compact ? 'compact' : ''}`.trim(), dataset: { taskId: task.id } },
+    {
+      class: `task-item priority-${task.priority} ${task.completed ? 'is-completed' : ''} ${overdue ? 'is-overdue' : ''} ${compact ? 'compact' : ''}`.trim(),
+      dataset: { taskId: task.id },
+    },
     checkbox,
     h(
       'div',
@@ -99,4 +151,6 @@ export function taskItem(
     ),
     actions.length ? h('div', { class: 'task-actions' }, ...actions) : null,
   );
+
+  return article;
 }

@@ -32,6 +32,9 @@ var CONFIG = {
     SENT: 'SENT',
     FAILED: 'FAILED',
     CANCELLED: 'CANCELLED',
+    EXPIRED: 'EXPIRED',
+    UNKNOWN: 'UNKNOWN',
+    RETRY_EXHAUSTED: 'RETRY_EXHAUSTED',
   },
 
   ACTIONS: ['register', 'update', 'cancel', 'cancelTask', 'status', 'testEmail', 'health'],
@@ -40,6 +43,9 @@ var CONFIG = {
   RETRY_BACKOFF_MINUTES: [1, 5, 15, 60, 180],
   MAX_SENDS_PER_RUN: 20,
   SENDING_STALE_MINUTES: 10,
+  // Reminders more than an hour overdue are dropped instead of delivering
+  // a stale, confusing email days after the fact.
+  MAX_LATE_MINUTES: 60,
   MAX_EMAILS_PER_DAY_NOTE: 'Free Gmail accounts have a daily MailApp recipient quota (100/day).',
 
   CLOCK_SKEW_SECONDS: 300,

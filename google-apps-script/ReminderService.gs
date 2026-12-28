@@ -214,7 +214,16 @@ function getReminderStatus_(params) {
       return record.taskRef === params.taskRef;
     });
   }
-  var counts = { PENDING: 0, SENDING: 0, SENT: 0, FAILED: 0, CANCELLED: 0 };
+  var counts = {
+    PENDING: 0,
+    SENDING: 0,
+    SENT: 0,
+    FAILED: 0,
+    CANCELLED: 0,
+    EXPIRED: 0,
+    UNKNOWN: 0,
+    RETRY_EXHAUSTED: 0,
+  };
   for (var i = 0; i < rows.length; i += 1) {
     if (counts[rows[i].status] !== undefined) counts[rows[i].status] += 1;
   }
@@ -246,6 +255,7 @@ function processDueReminders() {
     var nowMs = Date.now();
     var records = readReminderRows_();
     recoverStaleSending_(records, nowMs);
+    expireOldReminders_(records, nowMs);
 
     var sent = 0;
     var failed = 0;
@@ -262,12 +272,25 @@ function processDueReminders() {
       try {
         sendReminderEmail_();
       } catch (error) {
-        record.status = CONFIG.STATUS.FAILED;
-        record.retryCount = record.retryCount + 1;
+        var safeToRetry = isSafeToRetrySendError_(error);
+        var attempts = record.retryCount + 1;
+        record.retryCount = attempts;
         record.lastError = sanitizeError_(error);
+        if (safeToRetry && attempts < CONFIG.MAX_RETRIES) {
+          record.status = CONFIG.STATUS.FAILED;
+          logEvent_('send-failed', record.reminderId, record.status, record.lastError);
+        } else if (safeToRetry) {
+          record.status = CONFIG.STATUS.RETRY_EXHAUSTED;
+          logEvent_('send-exhausted', record.reminderId, record.status, record.lastError);
+        } else {
+          // MailApp may have accepted the message before throwing. Never retry
+          // an ambiguous failure, because that could send a duplicate email.
+          record.status = CONFIG.STATUS.UNKNOWN;
+          record.lastError = record.lastError + ' (delivery uncertain; not retried to avoid duplicates)';
+          logEvent_('send-unknown', record.reminderId, record.status, record.lastError);
+        }
         writeRecord_(record);
         failed += 1;
-        logEvent_('send-failed', record.reminderId, record.status, record.lastError);
         if (isQuotaError_(error)) {
           logEvent_('quota-stop', '', '', 'Email quota reached; stopping this run');
           break;
@@ -289,12 +312,19 @@ function processDueReminders() {
 }
 
 function isEligible_(record, nowMs) {
-  if (record.status === CONFIG.STATUS.SENT || record.status === CONFIG.STATUS.CANCELLED || record.status === CONFIG.STATUS.SENDING) {
-    return false;
-  }
+  var terminal = [
+    CONFIG.STATUS.SENT,
+    CONFIG.STATUS.CANCELLED,
+    CONFIG.STATUS.SENDING,
+    CONFIG.STATUS.EXPIRED,
+    CONFIG.STATUS.UNKNOWN,
+    CONFIG.STATUS.RETRY_EXHAUSTED,
+  ];
+  if (terminal.indexOf(record.status) !== -1) return false;
   var fireMs = Date.parse(record.fireAtUtc);
   if (!isFinite(fireMs)) return false;
   if (fireMs > nowMs) return false; // future reminders wait
+  if (nowMs - fireMs > CONFIG.MAX_LATE_MINUTES * 60000) return false;
   if (record.status === CONFIG.STATUS.FAILED) {
     if (record.retryCount >= CONFIG.MAX_RETRIES) return false;
     var attemptIndex = Math.max(0, record.retryCount - 1);
@@ -306,10 +336,24 @@ function isEligible_(record, nowMs) {
   return true;
 }
 
+/** Drop reminders that became too stale to be useful instead of emailing late. */
+function expireOldReminders_(records, nowMs) {
+  for (var i = 0; i < records.length; i += 1) {
+    var record = records[i];
+    if (record.status !== CONFIG.STATUS.PENDING && record.status !== CONFIG.STATUS.FAILED) continue;
+    var fireMs = Date.parse(record.fireAtUtc);
+    if (!isFinite(fireMs) || nowMs - fireMs <= CONFIG.MAX_LATE_MINUTES * 60000) continue;
+    record.status = CONFIG.STATUS.EXPIRED;
+    record.lastError = 'Reminder expired before delivery (too far past its fire time)';
+    writeRecord_(record);
+    logEvent_('expired', record.reminderId, record.status, record.lastError);
+  }
+}
+
 /**
  * A SENDING row older than the stale window means the execution died between
- * marking and recording. Delivery is unknown; we mark it failed (not sent)
- * and let the retry policy decide. This is why duplicates are possible.
+ * marking and recording. Delivery is uncertain; mark it UNKNOWN and do not
+ * retry, so a possibly-delivered email is never duplicated.
  */
 function recoverStaleSending_(records, nowMs) {
   for (var i = 0; i < records.length; i += 1) {
@@ -317,10 +361,8 @@ function recoverStaleSending_(records, nowMs) {
     if (record.status !== CONFIG.STATUS.SENDING) continue;
     var lastAttempt = record.lastAttemptAt ? Date.parse(record.lastAttemptAt) : 0;
     if (lastAttempt && nowMs - lastAttempt < CONFIG.SENDING_STALE_MINUTES * 60000) continue;
-    record.status = CONFIG.STATUS.FAILED;
-    record.retryCount = record.retryCount + 1;
-    record.lastAttemptAt = new Date().toISOString();
-    record.lastError = 'Interrupted while sending; delivery unknown';
+    record.status = CONFIG.STATUS.UNKNOWN;
+    record.lastError = 'Interrupted while sending; delivery unknown (not retried to avoid duplicates)';
     writeRecord_(record);
     logEvent_('recover-stale-sending', record.reminderId, record.status, record.lastError);
   }
@@ -329,6 +371,11 @@ function recoverStaleSending_(records, nowMs) {
 function isQuotaError_(error) {
   var message = String((error && error.message) || error || '');
   return /quota|too many times|limit exceeded|service invoked too many/i.test(message);
+}
+
+/** Only quota/throttling failures are guaranteed not to have sent a message. */
+function isSafeToRetrySendError_(error) {
+  return isQuotaError_(error) || /rate.?limit|temporarily unavailable/i.test(String((error && error.message) || error || ''));
 }
 
 /* ------------------------------------------------------------------ */

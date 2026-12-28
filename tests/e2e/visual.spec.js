@@ -85,5 +85,7 @@ test('mobile light', async ({ page }) => {
   await page.screenshot({ path: `${OUT}/mobile-dashboard-light.png`, fullPage: true });
   await page.locator('.menu-button').click();
   await expect(page.locator('#sidebar')).toHaveClass(/is-open/);
+  // Finish the drawer's slide-in transition before capturing the screenshot.
+  await page.locator('#sidebar').evaluate((el) => el.getAnimations().forEach((animation) => animation.finish()));
   await page.screenshot({ path: `${OUT}/mobile-drawer-light.png` });
 });

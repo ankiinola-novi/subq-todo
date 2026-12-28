@@ -5,6 +5,7 @@ import { renderSettings } from './pages/settings.js';
 
 const ROUTES = {
   dashboard: (root, context) => renderDashboard(root, context),
+  inbox: (root, context) => renderTaskList(root, { ...context, view: 'inbox' }),
   tasks: (root, context) => renderTaskList(root, { ...context, view: 'all' }),
   today: (root, context) => renderTaskList(root, { ...context, view: 'today' }),
   upcoming: (root, context) => renderTaskList(root, { ...context, view: 'upcoming' }),

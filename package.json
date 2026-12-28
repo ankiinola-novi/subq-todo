@@ -11,7 +11,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "check": "node --check src/app.js && node scripts/check-modules.mjs"
+    "check": "node --check src/app.js && node scripts/check-modules.mjs",
+    "clasp:setup": "node scripts/clasp-deploy.mjs",
+    "clasp:push": "node scripts/clasp-deploy.mjs --push",
+    "clasp:email": "node scripts/clasp-deploy.mjs --email-only"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
