@@ -43,6 +43,7 @@ describe('task predicates', () => {
 
   it('detects today and upcoming by local day', () => {
     expect(isDueToday(task({ deadline: at(0) }), NOW)).toBe(true);
+    expect(isDueToday(task({ deadline: at(0, 9) }), NOW)).toBe(false); // overdue earlier today
     expect(isDueToday(task({ deadline: at(0), completed: true }), NOW)).toBe(false);
     expect(isUpcoming(task({ deadline: at(1) }), NOW)).toBe(true);
     expect(isUpcoming(task({ deadline: at(0, 23) }), NOW)).toBe(false);
@@ -54,34 +55,36 @@ describe('filterTasks', () => {
   const tasks = [
     task({ id: 'a', title: 'Ship the report', category: 'Work', priority: 'high', deadline: at(1) }),
     task({ id: 'b', title: 'Buy milk', category: 'Errands', priority: 'low', deadline: at(0, 18) }),
+    task({ id: 'f', title: 'Morning thing', category: 'Work', priority: 'low', deadline: at(0, 9) }),
     task({ id: 'c', title: 'Old thing', category: 'Work', priority: 'medium', deadline: at(-2) }),
     task({ id: 'd', title: 'Done thing', category: 'Work', priority: 'high', completed: true }),
     task({ id: 'e', title: 'Archived thing', category: 'Personal', archived: true }),
   ];
 
   it('defaults to all non-archived tasks', () => {
-    expect(filterTasks(tasks, {}, NOW).map((t) => t.id).sort()).toEqual(['a', 'b', 'c', 'd']);
+    expect(filterTasks(tasks, {}, NOW).map((t) => t.id).sort()).toEqual(['a', 'b', 'c', 'd', 'f']);
   });
 
   it('filters by view', () => {
     expect(filterTasks(tasks, { view: 'today' }, NOW).map((t) => t.id)).toEqual(['b']);
     expect(filterTasks(tasks, { view: 'upcoming' }, NOW).map((t) => t.id)).toEqual(['a']);
-    expect(filterTasks(tasks, { view: 'overdue' }, NOW).map((t) => t.id)).toEqual(['c']);
+    expect(filterTasks(tasks, { view: 'overdue' }, NOW).map((t) => t.id)).toEqual(['c', 'f']);
     expect(filterTasks(tasks, { view: 'completed' }, NOW).map((t) => t.id)).toEqual(['d']);
     expect(filterTasks(tasks, { view: 'archived' }, NOW).map((t) => t.id)).toEqual(['e']);
   });
 
   it('searches title, description, notes and category', () => {
     expect(filterTasks(tasks, { search: 'milk' }, NOW).map((t) => t.id)).toEqual(['b']);
-    expect(filterTasks(tasks, { search: 'work' }, NOW).map((t) => t.id).sort()).toEqual(['a', 'c', 'd']);
+    expect(filterTasks(tasks, { search: 'work' }, NOW).map((t) => t.id).sort()).toEqual(['a', 'c', 'd', 'f']);
     expect(filterTasks(tasks, { search: 'nothing-matches' }, NOW)).toEqual([]);
   });
 
   it('filters by category, priority and status', () => {
-    expect(filterTasks(tasks, { category: 'Work' }, NOW).map((t) => t.id).sort()).toEqual(['a', 'c', 'd']);
+    expect(filterTasks(tasks, { category: 'Work' }, NOW).map((t) => t.id).sort()).toEqual(['a', 'c', 'd', 'f']);
     expect(filterTasks(tasks, { priority: 'high' }, NOW).map((t) => t.id).sort()).toEqual(['a', 'd']);
+    expect(filterTasks(tasks, { priority: 'low' }, NOW).map((t) => t.id).sort()).toEqual(['b', 'f']);
     expect(filterTasks(tasks, { status: 'completed' }, NOW).map((t) => t.id)).toEqual(['d']);
-    expect(filterTasks(tasks, { status: 'active' }, NOW).map((t) => t.id).sort()).toEqual(['a', 'b', 'c']);
+    expect(filterTasks(tasks, { status: 'active' }, NOW).map((t) => t.id).sort()).toEqual(['a', 'b', 'c', 'f']);
   });
 
   it('sorts by deadline with undated tasks last', () => {

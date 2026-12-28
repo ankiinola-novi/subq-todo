@@ -15,7 +15,9 @@ export function isOverdue(task, now = new Date()) {
 }
 
 export function isDueToday(task, now = new Date()) {
-  return isActive(task) && Boolean(task.deadline) && isSameLocalDay(task.deadline, now);
+  // Disjoint from isOverdue: a task that was already due earlier today belongs
+  // in the Overdue view, not duplicated in Today.
+  return isActive(task) && Boolean(task.deadline) && !isOverdue(task, now) && isSameLocalDay(task.deadline, now);
 }
 
 export function isUpcoming(task, now = new Date()) {

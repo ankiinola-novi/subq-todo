@@ -21,5 +21,8 @@ export default defineConfig({
     reuseExistingServer: true,
     timeout: 20_000,
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  // Use the full Chrome for Testing build (new headless mode) so E2E tests
+  // exercise the same browser engine as a real installed PWA, including
+  // service workers and the File System Access API.
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], channel: 'chromium' } }],
 });

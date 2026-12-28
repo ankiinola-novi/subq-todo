@@ -14,7 +14,7 @@
     "check": "node --check src/app.js && node scripts/check-modules.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "^1.55.0",
+    "@playwright/test": "1.66.0",
     "fake-indexeddb": "^6.2.2",
     "happy-dom": "^18.0.1",
     "vitest": "^3.2.4"
