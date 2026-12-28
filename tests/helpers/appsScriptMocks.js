@@ -188,7 +188,7 @@ export function createBackendSandbox() {
       }),
     },
     Session: {
-      getEffectiveUser: () => ({ getEmail: () => 'owner@example.com' }),
+      getEffectiveUser: () => ({ getEmail: () => '' }),
       getScriptTimeZone: () => 'Etc/UTC',
     },
     ScriptApp: {
@@ -234,7 +234,7 @@ export function createBackendSandbox() {
   }
 
   properties.SHARED_SECRET = TEST_SECRET;
-  properties.REMINDER_EMAIL = 'owner@example.com';
+  properties.REMINDER_EMAIL = 'test@example.com';
 
   return {
     sandbox,

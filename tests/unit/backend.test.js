@@ -204,7 +204,7 @@ describe('scheduled processing', () => {
     const run = app.sandbox.processDueReminders();
     expect(run.sent).toBe(1);
     expect(app.mocks.mail.sent).toHaveLength(1);
-    expect(app.mocks.mail.sent[0]).toMatchObject({ to: 'owner@example.com', subject: 'Task Reminder' });
+    expect(app.mocks.mail.sent[0]).toMatchObject({ to: 'test@example.com', subject: 'Task Reminder' });
     // Generic HTML + plain-text fallback; no task content can leak.
     expect(app.mocks.mail.sent[0].body).toContain('Task Reminder');
     expect(app.mocks.mail.sent[0].htmlBody).toContain('<!doctype html>');
@@ -326,7 +326,7 @@ describe('status and test email', () => {
   it('sends a real test email through MailApp and masks the address', () => {
     const response = post({ action: 'testEmail' });
     expect(response.ok).toBe(true);
-    expect(response.data.sentTo).toBe('ow***@example.com');
+    expect(response.data.sentTo).toBe('te***@example.com');
     expect(app.mocks.mail.sent).toHaveLength(1);
     expect(app.mocks.mail.sent[0].subject).toBe('Subq Todo test reminder');
     expect(app.mocks.mail.sent[0].body).toContain('This is a test reminder');

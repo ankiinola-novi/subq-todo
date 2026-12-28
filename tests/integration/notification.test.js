@@ -68,7 +68,7 @@ describe('task creation to email notification', () => {
     expect(run.sent).toBe(1);
     expect(app.mocks.mail.sent).toHaveLength(1);
     expect(app.mocks.mail.sent[0]).toMatchObject({
-      to: 'owner@example.com',
+      to: 'test@example.com',
       subject: 'Task Reminder',
     });
     expect(app.mocks.mail.sent[0].body).not.toContain(TITLE);
